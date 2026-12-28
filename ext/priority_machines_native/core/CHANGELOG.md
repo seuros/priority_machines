@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/seuros/priority_machines/compare/priority-machines-v0.7.0...priority-machines-v0.7.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* skip empty lanes in round robin ([b691135](https://github.com/seuros/priority_machines/commit/b69113552cfece7edfbdf7e9c58d3d3e94463d89))
+
 ## [0.7.0](https://github.com/seuros/priority_machines/compare/priority-machines-v0.6.0...priority-machines-v0.7.0) (2026-11-16)
 
 
