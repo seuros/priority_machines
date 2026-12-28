@@ -55,27 +55,40 @@ impl<const N: usize> WeightedRoundRobin<N> {
     /// weight. The cursor stays where it was, and a second `None` in a row
     /// changes nothing. Runs in O(N) worst-case time; repeated dispatches from
     /// the current lane take O(1).
+    #[inline]
     pub fn select<H: Ready>(&mut self, heads: &[Option<H>; N]) -> Option<(Lane<N>, H)> {
-        for _ in 0..N {
-            let lane = Lane(self.cursor);
-            let Some(head) = heads.get(lane.get()) else {
-                debug_assert!(false, "the cursor is one of the N lanes");
-                return None;
-            };
-            if let Some(head) = *head {
-                // `remaining` stays within `1..=weight` while a lane is
-                // visited, so this cannot wrap.
-                self.remaining -= 1;
-                // A spent burst moves on; so does a lane this head empties,
-                // which is mid-burst now that it was served a turn.
-                if self.remaining == 0 || head.last() {
-                    self.advance();
-                }
-                return Some((lane, head));
-            }
+        let head = match *heads.get(self.cursor)? {
+            Some(head) => head,
+            None => self.skip_empty(heads)?,
+        };
+        let lane = Lane(self.cursor);
+        // `remaining` stays within `1..=weight` while visiting a lane.
+        self.remaining -= 1;
+        if self.remaining == 0 || head.last() {
             self.advance();
         }
-        None
+        Some((lane, head))
+    }
+
+    /// Scan the caller's current view without refilling every skipped lane.
+    /// A completely empty round ends back at the cursor with a fresh burst.
+    fn skip_empty<H: Ready>(&mut self, heads: &[Option<H>; N]) -> Option<H> {
+        // A single gap is common in a partly busy scheduler. Avoid the
+        // block search entirely when the adjacent lane is ready.
+        let next = crate::next_lane(self.cursor, N);
+        if let Some(head) = *heads.get(next)? {
+            self.advance();
+            return Some(head);
+        }
+        let (before, after) = heads.split_at_checked(self.cursor)?;
+        let (_, tail) = after.split_first()?;
+        let found = first_ready(tail)
+            .map(|(offset, head)| (self.cursor + 1 + offset, head))
+            .or_else(|| first_ready(before));
+        let lane = found.map_or(self.cursor, |(lane, _)| lane);
+        self.remaining = self.weights.get(lane)?.get();
+        self.cursor = lane;
+        found.map(|(_, head)| head)
     }
 
     /// Relinquish the unused turns of the burst this lane is in the middle of.
@@ -124,6 +137,22 @@ impl<const N: usize> WeightedRoundRobin<N> {
             None => debug_assert!(false, "the cursor is one of the N lanes"),
         }
     }
+}
+
+/// Test blocks of small heads together so a sparse queue need not branch
+/// once per empty lane. Larger descriptors are best read only on a hit.
+fn first_ready<H: Ready>(heads: &[Option<H>]) -> Option<(usize, H)> {
+    let mut rest = heads;
+    if size_of::<Option<H>>() == 1 {
+        while let Some((block, tail)) = rest.split_first_chunk::<16>() {
+            if block.iter().fold(false, |any, head| any | head.is_some()) {
+                break;
+            }
+            rest = tail;
+        }
+    }
+    let index = rest.iter().position(Option::is_some)?;
+    Some((heads.len() - rest.len() + index, (*rest.get(index)?)?))
 }
 
 #[cfg(test)]

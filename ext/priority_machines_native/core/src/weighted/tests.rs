@@ -320,6 +320,34 @@ fn matches_the_old_scheduler<const N: usize>(rng: &mut XorShift64) {
 }
 
 #[test]
+fn sparse_refills_and_empty_rounds_match_a_full_scan() {
+    const N: usize = 131;
+    let mut rng = XorShift64::new(0x1a2b_3c4d);
+    let weights = core::array::from_fn(|_| weight(1 + below(&mut rng, 4)));
+    let mut now = WeightedRoundRobin::<N>::new(weights);
+    let mut before = Before::new(weights);
+    for step in 0..2_000 {
+        let mut heads = [None; N];
+        for _ in 0..step % 6 {
+            heads[index(&mut rng, 131)] = Some(Tail(below(&mut rng, 2) == 0));
+        }
+        let selected = now.select(&heads);
+        let old = before.select(&heads.map(|head| head.is_some()));
+        assert_eq!(selected.map(|(lane, _)| lane.get()), old);
+        if let Some((lane, head)) = selected {
+            assert_eq!(Some(head), heads[lane.get()]);
+            if head.last() {
+                assert!(before.deactivate(lane.get()).is_ok());
+            }
+        }
+        assert_eq!(
+            (now.cursor, now.remaining),
+            (before.cursor, before.remaining)
+        );
+    }
+}
+
+#[test]
 fn heads_and_typed_lanes_schedule_exactly_as_bare_readiness_did() {
     let mut rng = XorShift64::new(0x0dd5_eed5);
     for _ in 0..2_000 {

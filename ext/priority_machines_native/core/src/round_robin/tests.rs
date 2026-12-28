@@ -58,6 +58,25 @@ fn scripted_selections_follow_the_cursor() {
 }
 
 #[test]
+fn sparse_views_wrap_across_full_and_partial_blocks() {
+    for length in [7, 8, 9, 16, 33, 65] {
+        for hit in 0..=length {
+            let mut ready = [false; 66];
+            ready[hit] = true;
+            for cursor in 0..=length * 2 {
+                let mut scheduler = RoundRobin { cursor };
+                let selected = scheduler.select(&ready[..length]);
+                assert_eq!(selected, (hit < length).then_some(hit));
+                assert_eq!(
+                    scheduler.cursor(),
+                    selected.map_or(cursor, |i| (i + 1) % length)
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn every_cursor_and_ready_view_matches_a_wrapping_scan() {
     for lanes in 1..=5_usize {
         for mask in 0..(1_u32 << lanes) {
