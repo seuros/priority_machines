@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.4](https://github.com/seuros/priority_machines/compare/priority_machines/v0.6.3...priority_machines/v0.6.4) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** require magnus 0.10 and matryona-machines 0.8 ([dbbdba5](https://github.com/seuros/priority_machines/commit/dbbdba57c95177ea3f6467b48c5767b3a4e61cb8))
+
 ## [0.6.3](https://github.com/seuros/priority_machines/compare/priority_machines/v0.6.2...priority_machines/v0.6.3) (2026-12-28)
 
 
